@@ -1,0 +1,125 @@
+openapi: 3.0.3
+info:
+  title: NASRAL 2026
+  version: '1.0'
+  description: Неофициальная схема чтения данных для статистики турнира.
+servers:
+  - url: https://api.nasral.pro/api
+
+paths:
+  /public/player/list:
+    get:
+      summary: Игроки, их баланс, инвентарь и активные эффекты
+      responses:
+        '200': {$ref: '#/components/responses/List'}
+  /public/effect/list:
+    get:
+      summary: Справочник эффектов и правила их применения
+      responses:
+        '200': {$ref: '#/components/responses/List'}
+  /public/player/{id}/auction-results-history:
+    get:
+      summary: Игры игрока и операции с кронами в ggpLedger
+      parameters:
+        - {$ref: '#/components/parameters/PlayerId'}
+      responses:
+        '200': {$ref: '#/components/responses/List'}
+  /public/player/{id}/action-logs:
+    get:
+      summary: Журнал действий игрока
+      parameters:
+        - {$ref: '#/components/parameters/PlayerId'}
+        - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        '200': {$ref: '#/components/responses/Logs'}
+  /player/{id}/action-logs:
+    get:
+      summary: Журнал действий через сессию
+      security: [{session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/PlayerId'}
+        - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        '200': {$ref: '#/components/responses/Logs'}
+  /auth/me:
+    get:
+      summary: Текущая сессия
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Данные пользователя
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      kind: {type: string, example: viewer}
+
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: nasral_session}
+  parameters:
+    PlayerId:
+      name: id
+      in: path
+      required: true
+      schema: {type: integer, minimum: 1, example: 10}
+    Cursor:
+      name: cursor
+      in: query
+      description: Значение data.nextCursor предыдущей страницы. В первом запросе пропустить.
+      schema: {type: integer}
+  responses:
+    List:
+      description: Полный список
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: object
+                properties:
+                  count: {type: integer}
+                  array: {type: array, items: {type: object}}
+    Logs:
+      description: События от новых к старым. На последней странице nextCursor равен null.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: object
+                properties:
+                  nextCursor: {type: integer, nullable: true}
+                  logs:
+                    type: array
+                    items: {$ref: '#/components/schemas/Event'}
+  schemas:
+    Event:
+      type: object
+      properties:
+        id: {type: integer}
+        playerId: {type: integer}
+        turn: {type: integer, nullable: true}
+        operationId: {type: string, nullable: true}
+        createdAt: {type: string, format: date-time}
+        actionType: {type: string, example: effect-notification}
+        actionData: {type: object, description: Данные действия зависят от actionType}
+        ggp:
+          type: object
+          nullable: true
+          properties:
+            total: {type: integer}
+            lines:
+              type: array
+              items:
+                type: object
+                properties:
+                  effectName: {type: string, nullable: true}
+                  delta: {type: integer, description: Изменение баланса в кронах}
+                  cause: {type: string}
